@@ -1,3 +1,5 @@
+import html
+import re
 from collections import Counter
 from pathlib import Path
 import pandas as pd
@@ -6,15 +8,30 @@ from sklearn.model_selection import train_test_split
 DATA = Path(__file__).resolve().parents[1] / "data"
 SEP = " > "
 
+
+def clean_text(s):
+    """Fix scraping artefacts: HTML codes (even double-encoded), literal '\\r\\n', stray backslashes, extra spaces."""
+    s = str(s)
+    for _ in range(5):                      # '&amp;amp;amp;' needs several passes
+        unescaped = html.unescape(s)
+        if unescaped == s:
+            break
+        s = unescaped
+    s = s.replace("\\r", " ").replace("\\n", " ").replace("\\", " ")
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def load_training():
     df = pd.read_excel(DATA / "Training.xlsx")
-    df["Post"] = df["Post"].str.strip()
+    df["Post"] = df["Post"].map(clean_text)
     return df.drop_duplicates()
 
+
 def load_process():
-    df = pd.read_excel(DATA / "Process.xlsx")
-    df["Post"] = df["Post"].str.strip()
-    return df[["Post"]].drop_duplicates()
+    """Keeps the original 'Post' (for the output file) and adds a cleaned 'text' column (for the model)."""
+    df = pd.read_excel(DATA / "Process.xlsx")[["Post"]].drop_duplicates()
+    df["text"] = df["Post"].map(clean_text)
+    return df.reset_index(drop=True)
 
 def build_taxonomy(df):
     return {l1: sorted(g["Level 2"].unique()) for l1, g in df.groupby("Level 1")}
